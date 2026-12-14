@@ -5,7 +5,6 @@ import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.downloader.Request;
 import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
-
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -36,10 +35,35 @@ public class NewPipeDownloader extends Downloader {
 
             Map<String, List<String>> headers = request.headers();
 
+            boolean hasUserAgent = false;
+
             if (headers != null) {
-                headers.forEach((name, values) ->
-                        values.forEach(value ->
-                                builder.header(name, value)));
+                for (var entry : headers.entrySet()) {
+                    String name = entry.getKey();
+
+                    if (name.equalsIgnoreCase("User-Agent")) {
+                        hasUserAgent = true;
+                    }
+
+                    if (name.equalsIgnoreCase("Host")
+                            || name.equalsIgnoreCase("Content-Length")
+                            || name.equalsIgnoreCase("Connection")
+                            || name.equalsIgnoreCase("Expect")
+                            || name.equalsIgnoreCase("Upgrade")) {
+                        continue;
+                    }
+
+                    for (String value : entry.getValue()) {
+                        builder.header(name, value);
+                    }
+                }
+            }
+
+            if (!hasUserAgent) {
+                builder.header("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/131.0.0.0 Safari/537.36");
             }
 
             String method = request.httpMethod();
@@ -57,9 +81,27 @@ public class NewPipeDownloader extends Downloader {
                                 : HttpRequest.BodyPublishers.ofByteArray(data));
             }
 
-            java.net.http.HttpResponse<String> result =
-                    client.send(builder.build(),
-                            BodyHandlers.ofString());
+            var result = client.send(
+                    builder.build(),
+                    BodyHandlers.ofString()
+            );
+
+            String contentType = result.headers()
+                    .firstValue("Content-Type")
+                    .orElse("unknown");
+
+            System.out.println("NewPipe HTTP status: "
+                    + result.statusCode());
+
+            System.out.println("NewPipe Content-Type: "
+                    + contentType);
+
+            if (result.body() != null
+                    && result.body().toLowerCase().contains("<html")) {
+                System.out.println("YouTube HTML response preview: "
+                        + result.body().substring(
+                                0, Math.min(300, result.body().length())));
+            }
 
             return new Response(
                     result.statusCode(),
