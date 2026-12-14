@@ -1,5 +1,15 @@
 
-FROM eclipse-temurin:17-jdk
+# Build stage
+FROM gradle:8.14-jdk17 AS build
+
+WORKDIR /app
+
+COPY . .
+
+RUN gradle clean bootJar --no-daemon
+
+# Runtime stage
+FROM eclipse-temurin:17-jre
 
 RUN apt-get update && \
     apt-get install -y ffmpeg && \
@@ -7,12 +17,8 @@ RUN apt-get update && \
 
 WORKDIR /app
 
-COPY . .
-
-RUN chmod +x gradlew 2>/dev/null || true
-
-RUN gradle clean bootJar --no-daemon
+COPY --from=build /app/build/libs/*.jar app.jar
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "java -jar build/libs/*.jar"]
+CMD ["java", "-jar", "app.jar"]
